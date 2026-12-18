@@ -694,7 +694,8 @@ namespace GameServer.Implementation.Player_Creation
                 && match.ModerationStatus != ModerationStatus.ILLEGAL);
 
             if (keyword != null)
-                creationQuery = creationQuery.Where(match => match.Name.Contains(keyword));
+                creationQuery = creationQuery.Where(match => match.Name.Contains(keyword) 
+                    || match.Description.Contains(keyword));
 
             if (filters.race_type != null)
                 creationQuery = creationQuery.Where(match => filters.race_type.Equals(match.RaceType.ToString()));

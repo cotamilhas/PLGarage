@@ -11,7 +11,7 @@ namespace GameServer.Controllers.Api
     public class PhotoApiController(Database database) : Controller
     {
         [HttpGet]
-        [Route("/api/photos/{id}")]
+        [Route("/api/photo")]
         public IActionResult GetPhotoById(int id)
         {
             var photo = database.PlayerCreations
@@ -35,46 +35,7 @@ namespace GameServer.Controllers.Api
         }
 
         [HttpGet]
-        [Route("/api/photos/username/{username}")]
-        public IActionResult GetPhotosByUsername(string username, int page = 1, int perPage = 10, SortOrder? sortOrder = null)
-        {
-            if (page < 1) page = 1;
-            if (perPage < 1) perPage = 10;
-            if (perPage > 10) perPage = 10;
-
-            var query = database.PlayerCreations
-                .AsNoTracking()
-                .Where(c => c.Type == PlayerCreationType.PHOTO 
-                && c.Author.Username == username
-                && c.ModerationStatus != ModerationStatus.BANNED
-                && c.ModerationStatus != ModerationStatus.ILLEGAL);
-
-            var total = query.Count();
-
-            if (total == 0)
-                return NotFound(new { error = "error_photos_not_found"});
-
-            var orderedQuery = ((sortOrder ?? SortOrder.desc) == SortOrder.asc)
-                ? query.OrderBy(p => p.CreatedAt)
-                : query.OrderByDescending(p => p.CreatedAt);
-
-            var photos = orderedQuery
-                .Skip((page - 1) * perPage)
-                .Take(perPage)
-                .Select(c => new
-                {
-                    c.PlayerCreationId,
-                    c.AssociatedUsernames,
-                    c.TrackId,
-                    c.CreatedAt
-                })
-                .ToList();
-
-            return Json(new { total, photos });
-        }
-
-        [HttpGet]
-        [Route("/api/photos/track/{trackId}")]
+        [Route("/api/photos/track")]
         public IActionResult GetPhotosByTrackId(int trackId, int page = 1, int perPage = 10, SortOrder? sortOrder = null)
         {
             if (page < 1) page = 1;
@@ -114,7 +75,7 @@ namespace GameServer.Controllers.Api
 
         [HttpGet]
         [Route("/api/photos")]
-        public IActionResult GetPhotos(int page = 1, int perPage = 10, SortOrder? sortOrder = null)
+        public IActionResult GetPhotos(int page = 1, int perPage = 10, string username = null, SortOrder? sortOrder = null)
         {
             if (page < 1) page = 1;
             if (perPage < 1) perPage = 10;
@@ -125,6 +86,9 @@ namespace GameServer.Controllers.Api
                 .Where(c => c.Type == PlayerCreationType.PHOTO
                 && c.ModerationStatus != ModerationStatus.BANNED
                 && c.ModerationStatus != ModerationStatus.ILLEGAL);
+
+            if (!string.IsNullOrEmpty(username))
+                query = query.Where(c => c.Author.Username == username);
 
             var orderedQuery = ((sortOrder ?? SortOrder.desc) == SortOrder.asc)
                 ? query.OrderBy(p => p.CreatedAt)

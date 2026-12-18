@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Linq;
-using System.Globalization;
 using System.Collections.Generic;
 using GameServer.Implementation.Common;
 using GameServer.Models.PlayerData;
@@ -47,8 +46,8 @@ namespace GameServer.Controllers.Api
                 .GroupBy(x => new { x.Platform, x.Type })
                 .Select(g => new
                 {
-                    Platform = g.Key.Platform,
-                    Type = g.Key.Type,
+                    g.Key.Platform,
+                    g.Key.Type,
                     Count = g.Count()
                 })
                 .ToList();
@@ -81,7 +80,7 @@ namespace GameServer.Controllers.Api
         }
 
         [HttpGet]
-        [Route("/api/creation/{id}")]
+        [Route("/api/creation")]
         public IActionResult GetCreationById(int id)
         {
             var creation = database.PlayerCreations
@@ -94,7 +93,7 @@ namespace GameServer.Controllers.Api
                     x.PlayerCreationId,
                     x.Name,
                     x.Description,
-                    rating = x.RatingsData.Count != 0 ? (float?)x.RatingsData.Average(r => r.Rating) : 0,
+                    rating = x.StarRating,
                     x.Hearts,
                     x.Author.UserId,
                     x.Author.Username,
@@ -103,6 +102,8 @@ namespace GameServer.Controllers.Api
                     x.Platform,
                     x.IsMNR,
                     ModerationStatus = x.ModerationStatus == 0 ? "APPROVED" : x.ModerationStatus.ToString(),
+                    x.IsRemixable,
+                    autoReset = x.Type == PlayerCreationType.TRACK ? x.AutoReset : (bool?)null,
                     x.CreatedAt,
                     pointsAllTime = x.Points,
                     pointsThisWeek = x.PointsThisWeek,
@@ -130,58 +131,22 @@ namespace GameServer.Controllers.Api
             if (creation == null)
                 return NotFound(new { error = "error_creation_not_found"});
 
-            return Json(new
-            {
-                creation.PlayerCreationId,
-                creation.Name,
-                creation.Description,
-                rating = (creation.rating ?? 0).ToString("0.0", CultureInfo.InvariantCulture),
-                hearts = creation.Hearts,
-                creatorUserId = creation.UserId,
-                creatorUsername = creation.Username,
-                Type = creation.Type.ToString(),
-                creation.Tags,
-                Platform = creation.Platform.ToString(),
-                creation.IsMNR,
-                creation.ModerationStatus,
-                creation.CreatedAt,
-                points = new
-                {
-                    all_time = creation.pointsAllTime,
-                    this_week = creation.pointsThisWeek,
-                    last_week = creation.pointsLastWeek
-                },
-                downloads = new
-                {
-                    all_time = creation.downloadsAllTime,
-                    this_week = creation.downloadsThisWeek,
-                    last_week = creation.downloadsLastWeek
-                },
-                views = new
-                {
-                    all_time = creation.viewsAllTime,
-                    this_week = creation.viewsThisWeek,
-                    last_week = creation.viewsLastWeek
-                },
-                records = creation.Type == PlayerCreationType.TRACK
-                    ? creation.IsMNR
-                        ? (object)new { bestLapTime = creation.recordBestLapTime, longestDrift = creation.recordLongestDrift, longestHangTime = creation.recordLongestHangTime }
-                        : new { score = creation.recordScore, finishTime = creation.recordFinishTime }
-                    : null
-            });
+            return Json(creation);
         }
 
         [HttpGet]
-        [Route("api/creations/search")]
-        public IActionResult SearchCreations(string query, 
-            PlayerCreationType? type, 
-            Platform? platform, 
-            bool? isMnr, 
+        [Route("/api/creations")]
+        public IActionResult GetCreations(
+            string username = null,
+            string query = null,
+            PlayerCreationType? type = null,
+            Platform? platform = null,
+            bool? isRemixable = null,
+            bool? isMnr = null,
             int page = 1, int perPage = 10, SortOrder? sortOrder = null)
         {
-            if (page < 1) page = 1;
-            if (perPage < 1) perPage = 10;
-            if (perPage > 10) perPage = 10;
+            page = Math.Max(page, 1);
+            if (perPage < 1 || perPage > 10) perPage = 10;
 
             var q = database.PlayerCreations
                 .AsNoTracking()
@@ -192,32 +157,24 @@ namespace GameServer.Controllers.Api
                     && x.ModerationStatus != ModerationStatus.BANNED
                     && x.ModerationStatus != ModerationStatus.ILLEGAL);
 
-            if (type.HasValue)
-            {
-                q = q.Where(x => x.Type == type.Value);
-            }
+            if (!string.IsNullOrEmpty(username))
+                q = q.Where(x => x.Author.Username == username);
 
-            if (platform.HasValue)
-            {
-                q = q.Where(x => x.Platform == platform.Value);
-            }
-
-            if (isMnr.HasValue)
-            {
-                q = q.Where(x => x.IsMNR == isMnr.Value);
-            }
-            
             if (!string.IsNullOrEmpty(query))
-            {
-                q = q.Where(x => x.Name.Contains(query) || x.Author.Username.Contains(query));
-            }
+                q = q.Where(x => x.Name.Contains(query) || x.Description.Contains(query));
+
+            if (type.HasValue) q = q.Where(x => x.Type == type.Value);
+            if (platform.HasValue) q = q.Where(x => x.Platform == platform.Value);
+            if (isMnr.HasValue) q = q.Where(x => x.IsMNR == isMnr.Value);
+            if (isRemixable.HasValue) q = q.Where(x => x.IsRemixable == isRemixable.Value);
 
             var total = q.Count();
-            var orderedQuery = ((sortOrder ?? SortOrder.desc) == SortOrder.asc)
-                ? q.OrderBy(x => x.CreatedAt)
-                : q.OrderByDescending(x => x.CreatedAt);
 
-            var creations = orderedQuery
+            var ordered = sortOrder == SortOrder.asc
+                ? q.OrderBy(x => x.CreatedAt).ThenBy(x => x.PlayerCreationId)
+                : q.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.PlayerCreationId);
+
+            var creations = ordered
                 .Skip((page - 1) * perPage)
                 .Take(perPage)
                 .Select(x => new
@@ -225,7 +182,7 @@ namespace GameServer.Controllers.Api
                     x.PlayerCreationId,
                     x.Name,
                     x.Description,
-                    rating = x.RatingsData.Count != 0 ? (float?)x.RatingsData.Average(r => r.Rating) : 0,
+                    rating = x.StarRating,
                     x.Hearts,
                     x.Author.UserId,
                     x.Author.Username,
@@ -233,131 +190,8 @@ namespace GameServer.Controllers.Api
                     x.Tags,
                     x.Platform,
                     x.IsMNR,
-                    x.CreatedAt,
-                    pointsAllTime = x.Points,
-                    pointsThisWeek = x.PointsThisWeek,
-                    pointsLastWeek = x.PointsLastWeek,
-                    downloadsAllTime = x.Downloads,
-                    downloadsThisWeek = x.DownloadsThisWeek,
-                    downloadsLastWeek = x.DownloadsLastWeek,
-                    viewsAllTime = x.Views,
-                    viewsThisWeek = x.ViewsThisWeek,
-                    viewsLastWeek = x.ViewsLastWeek,
-                    recordBestLapTime = x.Type == PlayerCreationType.TRACK && x.IsMNR
-                        ? x.Scores.Where(s => s.SubGroupId == 703).OrderBy(s => s.BestLapTime).Select(s => (float?)s.BestLapTime).FirstOrDefault()
-                        : null,
-                    recordScore = x.Type == PlayerCreationType.TRACK && !x.IsMNR
-                        ? x.Scores.Max(s => (float?)s.Points)
-                        : null,
-                    recordFinishTime = x.Type == PlayerCreationType.TRACK && !x.IsMNR
-                        ? x.Scores.Max(s => (float?)s.FinishTime)
-                        : null,
-                    recordLongestDrift = x.LongestDrift,
-                    recordLongestHangTime = x.LongestHangTime
-                })
-                .ToList();
-
-            if (creations.Count == 0)
-                return NotFound(new { error = "error_creation_not_found"});
-
-            return Json(new {
-                total,
-                creations = creations.Select(x => new
-                {
-                    x.PlayerCreationId,
-                    x.Name,
-                    x.Description,
-                    rating = (x.rating ?? 0).ToString("0.0", CultureInfo.InvariantCulture),
-                    hearts = x.Hearts,
-                    creatorUserId = x.UserId,
-                    creatorUsername = x.Username,
-                    Type = x.Type.ToString(),
-                    x.Tags,
-                    Platform = x.Platform.ToString(),
-                    x.IsMNR,
-                    x.CreatedAt,
-                    points = new
-                    {
-                        all_time = x.pointsAllTime,
-                        this_week = x.pointsThisWeek,
-                        last_week = x.pointsLastWeek
-                    },
-                    downloads = new
-                    {
-                        all_time = x.downloadsAllTime,
-                        this_week = x.downloadsThisWeek,
-                        last_week = x.downloadsLastWeek
-                    },
-                    views = new
-                    {
-                        all_time = x.viewsAllTime,
-                        this_week = x.viewsThisWeek,
-                        last_week = x.viewsLastWeek
-                    },
-                    records = x.Type == PlayerCreationType.TRACK
-                        ? x.IsMNR
-                            ? (object)new { bestLapTime = x.recordBestLapTime, longestDrift = x.recordLongestDrift, longestHangTime = x.recordLongestHangTime }
-                            : new { score = x.recordScore, finishTime = x.recordFinishTime }
-                        : null
-                })
-            });
-        }
-
-        [HttpGet]
-        [Route("/api/creations/{username}")]
-        public IActionResult GetCreationsByUsername(string username, 
-            PlayerCreationType? type, Platform? platform, bool? isMnr, 
-            int page = 1, int perPage = 10, SortOrder? sortOrder = null)
-        {
-            if (page < 1) page = 1;
-            if (perPage < 1) perPage = 10;
-            if (perPage > 10) perPage = 10;
-
-            var q = database.PlayerCreations
-                .AsNoTracking()
-                .Where(x => x.Author.Username == username
-                && (x.Type == PlayerCreationType.CHARACTER
-                || x.Type == PlayerCreationType.KART
-                || x.Type == PlayerCreationType.TRACK)
-                && x.ModerationStatus != ModerationStatus.BANNED
-                && x.ModerationStatus != ModerationStatus.ILLEGAL);
-
-            if (isMnr.HasValue)
-            {
-                q = q.Where(x => x.IsMNR == isMnr.Value);
-            }
-
-            if (type.HasValue)
-            {
-                q = q.Where(x => x.Type == type.Value);
-            }
-
-            if (platform.HasValue)
-            {
-                q = q.Where(x => x.Platform == platform.Value);
-            }
-
-            var total = q.Count();
-            var orderedQuery = ((sortOrder ?? SortOrder.desc) == SortOrder.asc)
-                ? q.OrderBy(x => x.CreatedAt)
-                : q.OrderByDescending(x => x.CreatedAt);
-
-            var creations = orderedQuery
-                .Skip((page - 1) * perPage)
-                .Take(perPage)
-                .Select(x => new
-                {
-                    x.PlayerCreationId,
-                    x.Name,
-                    x.Description,
-                    rating = x.RatingsData.Count != 0 ? (float?)x.RatingsData.Average(r => r.Rating) : 0,
-                    x.Hearts,
-                    x.Author.UserId,
-                    x.Author.Username,
-                    x.Type,
-                    x.Tags,
-                    x.Platform,
-                    x.IsMNR,
+                    x.IsRemixable,
+                    autoReset = x.Type == PlayerCreationType.TRACK ? x.AutoReset : (bool?)null,
                     x.CreatedAt,
                     pointsAllTime = x.PointsData.Sum(p => p.Amount),
                     pointsThisWeek = x.PointsData.Where(p => p.CreatedAt >= TimeUtils.ThisWeekStart).Sum(p => p.Amount),
@@ -383,49 +217,14 @@ namespace GameServer.Controllers.Api
                 .ToList();
 
             if (creations.Count == 0)
-                return NotFound(new { error = "error_player_not_found"});
-
-            return Json(new {
-                total,
-                creations = creations.Select(x => new
+                return NotFound(new
                 {
-                    x.PlayerCreationId,
-                    x.Name,
-                    x.Description,
-                    rating = (x.rating ?? 0).ToString("0.0", CultureInfo.InvariantCulture),
-                    hearts = x.Hearts,
-                    creatorUserId = x.UserId,
-                    creatorUsername = x.Username,
-                    Type = x.Type.ToString(),
-                    x.Tags,
-                    Platform = x.Platform.ToString(),
-                    x.IsMNR,
-                    x.CreatedAt,
-                    points = new
-                    {
-                        all_time = x.pointsAllTime,
-                        this_week = x.pointsThisWeek,
-                        last_week = x.pointsLastWeek
-                    },
-                    downloads = new
-                    {
-                        all_time = x.downloadsAllTime,
-                        this_week = x.downloadsThisWeek,
-                        last_week = x.downloadsLastWeek
-                    },
-                    views = new
-                    {
-                        all_time = x.viewsAllTime,
-                        this_week = x.viewsThisWeek,
-                        last_week = x.viewsLastWeek
-                    },
-                    records = x.Type == PlayerCreationType.TRACK
-                        ? x.IsMNR
-                            ? (object)new { bestLapTime = x.recordBestLapTime, longestDrift = x.recordLongestDrift, longestHangTime = x.recordLongestHangTime }
-                            : new { score = x.recordScore, finishTime = x.recordFinishTime }
-                        : null
-                })
-            });
+                    error = string.IsNullOrEmpty(username)
+                        ? "error_creation_not_found"
+                        : "error_player_not_found"
+                });
+
+            return Json(new { total, creations });
         }
 
         [HttpGet]
@@ -520,7 +319,7 @@ namespace GameServer.Controllers.Api
         }
 
         [HttpGet]
-        [Route("/api/mosthearted")]
+        [Route("/api/most_hearted")]
         public IActionResult GetMostHeartedTracks([FromQuery] Platform platform = Platform.PS3, SortOrder? sortOrder = null)
         {
             var query = database.PlayerCreations
@@ -559,31 +358,11 @@ namespace GameServer.Controllers.Api
                 })
                 .ToList();
 
-            return Json(creations.Select(x => new
-            {
-                x.id,
-                x.Name,
-                x.Description,
-                Type = x.Type.ToString(),
-                x.creatorUserId,
-                x.creatorUsername,
-                x.platform,
-                x.Tags,
-                x.CreatedAt,
-                x.UpdatedAt,
-                x.hearts,
-                x.rating,
-                x.racesStarted,
-                records = new
-                {
-                    score = x.recordScore,
-                    finishTime = x.recordFinishTime
-                }
-            }));
+            return Json(creations);
         }
 
         [HttpGet]
-        [Route("/api/teampicks")]
+        [Route("/api/team_picks")]
         public IActionResult GetTeamPicks(int page = 1, int perPage = 10, SortOrder? sortOrder = null)
         {
             var query = database.PlayerCreations
@@ -734,11 +513,14 @@ namespace GameServer.Controllers.Api
                     id = x.PlayerCreationId,
                     x.Name,
                     x.Description,
+                    rating = x.StarRating,
                     x.Type,
                     creatorUserId = x.Author.UserId,
                     creatorUsername = x.Author.Username,
                     platform = x.Platform.ToString(),
                     isMnr = x.IsMNR,
+                    x.IsRemixable,
+                    autoReset = x.Type == PlayerCreationType.TRACK ? x.AutoReset : (bool?)null,
                     x.Tags,
                     x.CreatedAt,
                     x.UpdatedAt,
@@ -764,66 +546,14 @@ namespace GameServer.Controllers.Api
                         : null,
                     recordFinishTime = x.Type == PlayerCreationType.TRACK && !x.IsMNR
                         ? x.Scores.Max(s => (float?)s.FinishTime)
-                        : null,
-                    ratingValue = x.RatingsData.Count != 0 ? (float?)x.RatingsData.Average(r => r.Rating) : 0
+                        : null
                 })
                 .ToList();
 
             if (topTrackIds != null)
                 creations = creations.OrderBy(x => topTrackIds.IndexOf(x.id)).ToList();
 
-            return Json(creations.Select(x => new
-            {
-                x.id,
-                x.Name,
-                x.Description,
-                Type = x.Type.ToString(),
-                x.creatorUserId,
-                x.creatorUsername,
-                x.platform,
-                x.isMnr,
-                x.Tags,
-                x.CreatedAt,
-                x.UpdatedAt,
-                x.hearts,
-                x.racesStarted,
-                x.longestDrift,
-                x.longestHangTime,
-                points = new
-                {
-                    yesterday = x.pointsYesterday,
-                    all_time = x.points,
-                    this_week = x.pointsThisWeek,
-                    last_week = x.pointsLastWeek
-                },
-                downloads = new
-                {
-                    all_time = x.downloads,
-                    this_week = x.downloadsThisWeek,
-                    last_week = x.downloadsLastWeek
-                },
-                views = new
-                {
-                    all_time = x.views,
-                    this_week = x.viewsThisWeek,
-                    last_week = x.viewsLastWeek
-                },
-                records = x.Type == PlayerCreationType.TRACK
-                    ? x.isMnr
-                        ? (object)new
-                        {
-                            bestLapTime = x.recordBestLapTime,
-                            x.longestDrift,
-                            x.longestHangTime
-                        }
-                        : new
-                        {
-                            score = x.recordScore,
-                            finishTime = x.recordFinishTime
-                        }
-                    : null,
-                rating = (x.ratingValue ?? 0).ToString("0.0", CultureInfo.InvariantCulture)
-            }));
+            return Json(creations);
         }
 
         protected override void Dispose(bool disposing)
