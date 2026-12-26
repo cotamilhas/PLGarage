@@ -500,9 +500,12 @@ namespace GameServer.Implementation.Player_Creation
                     points_yesterday = creationData.PointsYesterday,
                     rating = creationData.Rating.ToString("0.0", CultureInfo.InvariantCulture),
                     star_rating = creationData.StarRating,
-                    original_player_id = null,
-                    parent_creation_id = null,
-                    parent_player_id = null,
+                    original_player_id = (creationData.OriginalPlayer.UserId != 0 ? creationData.OriginalPlayer.UserId : creationData.PlayerId).ToString(),
+                    original_player_username = creationData.OriginalPlayer.UserId != 0 ? creationData.OriginalPlayer.Username : "",
+                    parent_creation_id = creationData.ParentCreation.PlayerCreationId != 0 ? creationData.ParentCreation.PlayerCreationId.ToString() : "",
+                    parent_creation_name = creationData.ParentCreation.PlayerCreationId != 0 ? creationData.ParentCreation.Name : "",
+                    parent_player_id = creationData.ParentPlayer.UserId != 0 ? creationData.ParentPlayer.UserId.ToString() : "",
+                    parent_player_username = creationData.ParentPlayer.UserId != 0 ? creationData.ParentPlayer.Username.ToString() : "",
                     best_lap_time = creationData.BestLapTime,
                     moderation_status = creationData.ModerationStatus.ToString(),
                     moderation_status_id = (int)creationData.ModerationStatus,
@@ -535,22 +538,6 @@ namespace GameServer.Implementation.Player_Creation
                 .Select(c => new { c.OriginalPlayerId, c.ParentCreationId, c.ParentPlayerId, c.Type })
                 .First();
 
-            int originalPlayerId = lineage.OriginalPlayerId != 0 ? lineage.OriginalPlayerId : creation.player_id;
-            creation.original_player_id = originalPlayerId.ToString();
-            creation.original_player_username = database.Users
-                .Where(u => u.UserId == originalPlayerId)
-                .Select(u => u.Username)
-                .FirstOrDefault() ?? "";
-
-            creation.parent_player_id = lineage.ParentPlayerId != 0 ? lineage.ParentPlayerId.ToString() : "";
-            creation.parent_player_username = lineage.ParentPlayerId != 0
-                ? database.Users.Where(u => u.UserId == lineage.ParentPlayerId).Select(u => u.Username).FirstOrDefault() ?? ""
-                : "";
-
-            creation.parent_creation_id = lineage.ParentCreationId != 0 ? lineage.ParentCreationId.ToString() : "";
-            creation.parent_creation_name = lineage.ParentCreationId != 0
-                ? database.PlayerCreations.Where(c => c.PlayerCreationId == lineage.ParentCreationId).Select(c => c.Name).FirstOrDefault() ?? ""
-                : "";
             // counting the rank instead of numbering each creation, trying to help speed up some slightly slower queries with stat lookup
             creation.rank = database.PlayerCreations
                 .Count(c => c.Type == lineage.Type && c.Points > creation.points) + 1;

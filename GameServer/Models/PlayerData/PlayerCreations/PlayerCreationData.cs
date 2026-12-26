@@ -77,9 +77,18 @@ namespace GameServer.Models.PlayerData.PlayerCreations
         public int TrackId { get; set; }
         public ModerationStatus ModerationStatus { get; set; }
         public bool IsMNR { get; set; }
-        public int ParentCreationId { get; set; }
         public int ParentPlayerId { get; set; }
+
+        [ForeignKey(nameof(ParentPlayerId))]
+        public User ParentPlayer { get; set; }
         public int OriginalPlayerId { get; set; }
+
+        [ForeignKey(nameof(OriginalPlayerId))]
+        public User OriginalPlayer { get; set; }
+        public int ParentCreationId { get; set; }
+
+        [ForeignKey(nameof(ParentCreationId))]
+        public PlayerCreationData ParentCreation { get; set; }
         public float BestLapTime { get; set; }
         public bool HasPreview { get; set; } = true;    // Set as true by default as all creations uploaded via server will
 
