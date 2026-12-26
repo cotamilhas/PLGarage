@@ -249,13 +249,13 @@ namespace GameServer.Controllers.Api
         [HttpGet]
         [Authorize(Policy = JWTUtils.ModeratorPolicy)]
         [Route("/api/moderation/player_creations")]
-        public IActionResult GetPlayerCreationsWithStatus(int page, int per_page, ModerationStatus status, SortOrder? sortOrder)
+        public IActionResult GetPlayerCreationsWithStatus(int page, int per_page, ModerationStatus status, SortOrder? sortOrder, bool includeDeleted = false)
         {
             var user = Moderation.GetUser(database, User);
             if (user == null || !(user.ChangeCreationStatus || user.ResetCreationStats || user.RemovePlayerCreations))
                 return StatusCode(403);
 
-            return Content(Moderation.GetPlayerCreationsWithStatus(database, page, per_page, status, sortOrder ?? SortOrder.desc));
+            return Content(Moderation.GetPlayerCreationsWithStatus(database, page, per_page, status, sortOrder ?? SortOrder.desc, includeDeleted));
         }
 
         [HttpDelete]
@@ -608,13 +608,13 @@ namespace GameServer.Controllers.Api
         [HttpGet]
         [Authorize(Policy = JWTUtils.ModeratorPolicy)]
         [Route("/api/moderation/player_creation_complaints")]
-        public IActionResult GetPlayerCreationComplaints(int page, int per_page, int? from, int? playerID, int? playerCreationID, SortOrder? sortOrder, ReportState? state, List<int> assignedModerators)
+        public IActionResult GetPlayerCreationComplaints(int page, int per_page, int? from, int? playerID, int? playerCreationID, SortOrder? sortOrder, ReportState? state, List<int> assignedModerators, bool includeDeleted = false)
         {
             var user = Moderation.GetUser(database, User);
             if (user == null || !user.ViewPlayerCreationComplaints)
                 return StatusCode(403);
             
-            return Content(Moderation.GetPlayerCreationComplaints(database, page, per_page, from, playerID, playerCreationID, sortOrder ?? SortOrder.desc, state, assignedModerators));
+            return Content(Moderation.GetPlayerCreationComplaints(database, page, per_page, from, playerID, playerCreationID, sortOrder ?? SortOrder.desc, state, assignedModerators, includeDeleted));
         }
 
         [HttpGet]
@@ -730,6 +730,18 @@ namespace GameServer.Controllers.Api
         #endregion
 
         #region Announcements
+        [HttpGet]
+        [Authorize(Policy = JWTUtils.ModeratorPolicy)]
+        [Route("/api/moderation/announcement")]
+        public IActionResult GetAnnouncement(int id)
+        {
+            var user = Moderation.GetUser(database, User);
+            if (user == null || !user.ManageAnnouncements)
+                return StatusCode(403);
+
+            return Content(Moderation.GetAnnouncement(database, id));
+        }
+
         [HttpGet]
         [Authorize(Policy = JWTUtils.ModeratorPolicy)]
         [Route("/api/moderation/announcements")]
@@ -875,22 +887,31 @@ namespace GameServer.Controllers.Api
 
             return Content(Moderation.RemoveFromHotLapQueue(database, index, creation));
         }
+        #endregion
+
+        #region RankedPool
+        [HttpPost]
+        [Authorize(Policy = JWTUtils.ModeratorPolicy)]
+        [Route("/api/moderation/ranked_pool")]
+        public IActionResult AddToRankedPool(int creation, bool weekend)
+        {
+            var user = Moderation.GetUser(database, User);
+            if (user == null || !user.ManageRankedPool)
+                return StatusCode(403);
+
+            return Content(Moderation.AddToRankedPool(database, creation, weekend));
+        }
 
         [HttpDelete]
         [Authorize(Policy = JWTUtils.ModeratorPolicy)]
-        [Route("/api/moderation/hotlap/score/{scoreId}")]
-        public IActionResult RemoveHotLapScore(int scoreId)
+        [Route("/api/moderation/ranked_pool")]
+        public IActionResult RemoveFromRankedPool(int? index, int? creation, bool weekend)
         {
             var user = Moderation.GetUser(database, User);
-            if (user == null || !user.ManageHotlap)
+            if (user == null || !user.ManageRankedPool)
                 return StatusCode(403);
 
-            var result = Moderation.RemoveHotLapScore(database, scoreId);
-
-            if (result == null)
-                return NotFound();
-            else
-                return Content(result);
+            return Content(Moderation.RemoveFromRankedPool(index, creation, weekend));
         }
         #endregion
 

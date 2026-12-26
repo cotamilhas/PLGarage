@@ -1,10 +1,12 @@
 ﻿using GameServer.Models;
+using GameServer.Implementation.Common;
 using GameServer.Models.PlayerData;
 using GameServer.Models.Request;
 using GameServer.Models.Response;
 using GameServer.Utils;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using GameServer.Models.PlayerData.PlayerCreations;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
@@ -12,14 +14,18 @@ using System.IO;
 using GameServer.Models.Config;
 using LinqToDB;
 using LinqToDB.EntityFrameworkCore;
+using EntityFrameworkCore.Projectables.Extensions;
 
 namespace GameServer.Implementation.Player_Creation
 {
     public class PlayerCreations
     {
-        public static string UpdatePlayerCreation(Database database, IUGCStorage storage, SessionData session, PlayerCreation PlayerCreation, int id = 0)
+        public static string UpdatePlayerCreation(Database database, IUGCStorage storage, SessionData session, PlayerCreation playerCreation, int id = 0)
         {
             var user = session.User;
+            
+            Stream data = null;
+            Stream preview = null;
 
             if (user == null)
             {
@@ -31,17 +37,17 @@ namespace GameServer.Implementation.Player_Creation
                 return errorResp.Serialize();
             }
 
-            var Creation = database.PlayerCreations.FirstOrDefault(match => match.PlayerCreationId == id && match.PlayerId == user.UserId);
+            var creation = database.PlayerCreations.FirstOrDefault(match => match.PlayerCreationId == id && match.PlayerId == user.UserId);
 
-            if (PlayerCreation.player_creation_type == PlayerCreationType.PLANET)
-                Creation = database.PlayerCreations.FirstOrDefault(match => match.PlayerId == user.UserId && match.Type == PlayerCreationType.PLANET);
+            if (playerCreation.player_creation_type == PlayerCreationType.PLANET)
+                creation = database.PlayerCreations.FirstOrDefault(match => match.PlayerId == user.UserId && match.Type == PlayerCreationType.PLANET);
 
-            if (Creation == null && PlayerCreation.player_creation_type == PlayerCreationType.PLANET)
+            if (creation == null && playerCreation.player_creation_type == PlayerCreationType.PLANET)
             {
-                return CreatePlayerCreation(database, storage, session, PlayerCreation);
+                return CreatePlayerCreation(database, storage, session, playerCreation);
             }
 
-            if (Creation == null)
+            if (creation == null)
             {
                 var errorResp = new Response<EmptyResponse>
                 {
@@ -50,42 +56,67 @@ namespace GameServer.Implementation.Player_Creation
                 };
                 return errorResp.Serialize();
             }
+            
+            if (playerCreation.player_creation_type != PlayerCreationType.DELETED)
+                data = playerCreation.data.OpenReadStream();
 
-            Creation.AI = PlayerCreation.ai;
-            Creation.AssociatedCoordinates = PlayerCreation.associated_coordinates;
-            Creation.AssociatedItemIds = PlayerCreation.associated_item_ids;
-            Creation.AssociatedUsernames = PlayerCreation.associated_usernames;
-            Creation.AutoReset = PlayerCreation.auto_reset;
-            Creation.AutoTags = PlayerCreation.auto_tags;
-            Creation.BattleFriendlyFire = PlayerCreation.battle_friendly_fire;
-            Creation.BattleKillCount = PlayerCreation.battle_kill_count;
-            Creation.BattleTimeLimit = PlayerCreation.battle_time_limit;
-            Creation.Description = PlayerCreation.description;
-            Creation.Difficulty = PlayerCreation.difficulty;
-            Creation.DLCKeys = PlayerCreation.dlc_keys;
-            Creation.IsRemixable = PlayerCreation.is_remixable;
-            Creation.LastPublished = TimeUtils.Now;
-            Creation.LevelMode = PlayerCreation.level_mode;
-            Creation.LongestDrift = PlayerCreation.longest_drift;
-            Creation.LongestHangTime = PlayerCreation.longest_hang_time;
-            Creation.MaxHumans = PlayerCreation.max_humans;
-            Creation.Name = PlayerCreation.name;
-            Creation.NumLaps = PlayerCreation.num_laps;
-            Creation.NumRacers = PlayerCreation.num_racers;
-            Creation.Platform = PlayerCreation.platform;
-            Creation.RaceType = PlayerCreation.race_type;
-            Creation.RequiresDLC = PlayerCreation.requires_dlc;
-            Creation.ScoreboardMode = PlayerCreation.scoreboard_mode;
-            Creation.Speed = PlayerCreation.speed;
-            Creation.Tags = PlayerCreation.tags;
-            Creation.TrackTheme = PlayerCreation.track_theme;
-            Creation.Type = PlayerCreation.player_creation_type;
-            Creation.UpdatedAt = TimeUtils.Now;
-            Creation.UserTags = PlayerCreation.user_tags;
-            Creation.WeaponSet = PlayerCreation.weapon_set;
-            Creation.Version++;
+            if (playerCreation.player_creation_type != PlayerCreationType.PHOTO
+                && playerCreation.player_creation_type != PlayerCreationType.PLANET
+                && playerCreation.player_creation_type != PlayerCreationType.DELETED)
+                preview = playerCreation.preview.OpenReadStream();
+            
+            if (playerCreation.player_creation_type == PlayerCreationType.DELETED
+                || (playerCreation.player_creation_type == PlayerCreationType.PHOTO
+                    && !UserGeneratedContentUtils.CheckImage(data)) //check if photo is a valid image
+                || (playerCreation.player_creation_type != PlayerCreationType.PLANET 
+                    && playerCreation.player_creation_type != PlayerCreationType.PHOTO 
+                    && !UserGeneratedContentUtils.CheckDataArchive(data, session.Platform, playerCreation) //check creation data
+                    && !UserGeneratedContentUtils.CheckImage(preview, 256, 256)) //check if preview for player creation is valid image
+               )
+            {
+                var errorResp = new Response<EmptyResponse>
+                {
+                    status = new ResponseStatus { id = -130, message = "The player doesn't exist" },
+                    response = new EmptyResponse { }
+                };
+                return errorResp.Serialize();
+            }
 
-            if (Creation.Type == PlayerCreationType.TRACK && !session.IsMNR)
+            creation.AI = playerCreation.ai;
+            creation.AssociatedCoordinates = playerCreation.associated_coordinates;
+            creation.AssociatedItemIds = playerCreation.associated_item_ids;
+            creation.AssociatedUsernames = playerCreation.associated_usernames;
+            creation.AutoReset = playerCreation.auto_reset;
+            creation.AutoTags = playerCreation.auto_tags;
+            creation.BattleFriendlyFire = playerCreation.battle_friendly_fire;
+            creation.BattleKillCount = playerCreation.battle_kill_count;
+            creation.BattleTimeLimit = playerCreation.battle_time_limit;
+            creation.Description = playerCreation.description;
+            creation.Difficulty = playerCreation.difficulty;
+            creation.DLCKeys = playerCreation.dlc_keys;
+            creation.IsRemixable = playerCreation.is_remixable;
+            creation.LastPublished = TimeUtils.Now;
+            creation.LevelMode = playerCreation.level_mode;
+            creation.LongestDrift = playerCreation.longest_drift;
+            creation.LongestHangTime = playerCreation.longest_hang_time;
+            creation.MaxHumans = playerCreation.max_humans;
+            creation.Name = playerCreation.name;
+            creation.NumLaps = playerCreation.num_laps;
+            creation.NumRacers = playerCreation.num_racers;
+            creation.Platform = playerCreation.platform;
+            creation.RaceType = playerCreation.race_type;
+            creation.RequiresDLC = playerCreation.requires_dlc;
+            creation.ScoreboardMode = playerCreation.scoreboard_mode;
+            creation.Speed = playerCreation.speed;
+            creation.Tags = playerCreation.tags;
+            creation.TrackTheme = playerCreation.track_theme;
+            creation.Type = playerCreation.player_creation_type;
+            creation.UpdatedAt = TimeUtils.Now;
+            creation.UserTags = playerCreation.user_tags;
+            creation.WeaponSet = playerCreation.weapon_set;
+            creation.Version++;
+
+            if (creation.Type == PlayerCreationType.TRACK && !session.IsMNR)
             {
                 database.ActivityLog.Add(new ActivityEvent
                 {
@@ -95,23 +126,23 @@ namespace GameServer.Implementation.Player_Creation
                     Topic = "player_creation_updated",
                     Description = "",
                     PlayerId = null,
-                    PlayerCreationId = Creation.PlayerCreationId,
+                    PlayerCreationId = creation.PlayerCreationId,
                     CreatedAt = TimeUtils.Now,
-                    AllusionId = Creation.PlayerCreationId,
+                    AllusionId = creation.PlayerCreationId,
                     AllusionType = "PlayerCreation::Track"
                 });
             }
 
             database.SaveChanges();
 
-            if (PlayerCreation.player_creation_type != PlayerCreationType.PLANET)
-                storage.SavePlayerCreation(Creation.PlayerCreationId,
-                   PlayerCreation.data.OpenReadStream(),
-                   PlayerCreation.preview.OpenReadStream());
+            if (playerCreation.player_creation_type == PlayerCreationType.PHOTO)
+                storage.SavePlayerPhoto(id, data);
+            else if (playerCreation.player_creation_type == PlayerCreationType.PLANET)
+                storage.SavePlayerCreation(id, data);
             else
-                storage.SavePlayerCreation(Creation.PlayerCreationId, PlayerCreation.data.OpenReadStream());
+                storage.SavePlayerCreation(id, data, preview);
 
-            if (PlayerCreation.player_creation_type == PlayerCreationType.PLANET)
+            if (playerCreation.player_creation_type == PlayerCreationType.PLANET)
             {
                 var planetUpdateResp = new Response<List<Planet>>
                 {
@@ -129,28 +160,27 @@ namespace GameServer.Implementation.Player_Creation
             return resp.Serialize();
         }
 
-        public static string CreatePlayerCreation(Database database, IUGCStorage storage, SessionData session, PlayerCreation Creation)
+        public static string CreatePlayerCreation(Database database, IUGCStorage storage, SessionData session, PlayerCreation creation)
         {
             var user = session.User;
             
             Stream data = null;
             Stream preview = null;
 
-            if (Creation.player_creation_type != PlayerCreationType.DELETED)
-                data = Creation.data.OpenReadStream();
+            if (creation.player_creation_type != PlayerCreationType.DELETED)
+                data = creation.data.OpenReadStream();
 
-            if (Creation.player_creation_type != PlayerCreationType.PHOTO
-                && Creation.player_creation_type != PlayerCreationType.PLANET
-                && Creation.player_creation_type != PlayerCreationType.DELETED)
-                preview = Creation.preview.OpenReadStream();
+            if (creation.player_creation_type != PlayerCreationType.PHOTO
+                && creation.player_creation_type != PlayerCreationType.PLANET
+                && creation.player_creation_type != PlayerCreationType.DELETED)
+                preview = creation.preview.OpenReadStream();
 
-            if (user == null || Creation.player_creation_type == PlayerCreationType.DELETED
-                || (Creation.player_creation_type == PlayerCreationType.PHOTO
+            if (user == null || creation.player_creation_type == PlayerCreationType.DELETED
+                || (creation.player_creation_type == PlayerCreationType.PHOTO
                     && !UserGeneratedContentUtils.CheckImage(data)) //check if photo is a valid image
-                || (Creation.player_creation_type != PlayerCreationType.PHOTO 
-                    && UserGeneratedContentUtils.CheckImage(data)) //check if data for player creation is an image
-                || (Creation.player_creation_type != PlayerCreationType.PLANET 
-                    && Creation.player_creation_type != PlayerCreationType.PHOTO 
+                || (creation.player_creation_type != PlayerCreationType.PLANET 
+                    && creation.player_creation_type != PlayerCreationType.PHOTO 
+                    && !UserGeneratedContentUtils.CheckDataArchive(data, session.Platform, creation) //check creation data
                     && !UserGeneratedContentUtils.CheckImage(preview, 256, 256)) //check if preview for player creation is valid image
                 )
             {
@@ -167,8 +197,8 @@ namespace GameServer.Implementation.Player_Creation
                 && match.Type != PlayerCreationType.DELETED && match.ModerationStatus != ModerationStatus.BANNED 
                 && match.ModerationStatus != ModerationStatus.ILLEGAL
                 && match.IsMNR == session.IsMNR && match.Platform == session.Platform);
-            if (quota >= user.Quota && Creation.player_creation_type != PlayerCreationType.PHOTO 
-                && Creation.player_creation_type != PlayerCreationType.ITEM)
+            if (quota >= user.Quota && creation.player_creation_type != PlayerCreationType.PHOTO 
+                && creation.player_creation_type != PlayerCreationType.ITEM)
             {
                 var errorResp = new Response<EmptyResponse>
                 {
@@ -180,50 +210,51 @@ namespace GameServer.Implementation.Player_Creation
 
             var playerCreation = new PlayerCreationData
             {
-                AI = Creation.ai,
-                AssociatedCoordinates = Creation.associated_coordinates,
-                AssociatedItemIds = Creation.associated_item_ids,
-                AssociatedUsernames = Creation.associated_usernames,
-                AutoReset = Creation.auto_reset,
-                AutoTags = Creation.auto_tags,
-                BattleFriendlyFire = Creation.battle_friendly_fire,
-                BattleKillCount = Creation.battle_kill_count,
-                BattleTimeLimit = Creation.battle_time_limit,
+                AI = creation.ai,
+                AssociatedCoordinates = creation.associated_coordinates,
+                AssociatedItemIds = creation.associated_item_ids,
+                AssociatedUsernames = creation.associated_usernames,
+                AutoReset = creation.auto_reset,
+                AutoTags = creation.auto_tags,
+                BattleFriendlyFire = creation.battle_friendly_fire,
+                BattleKillCount = creation.battle_kill_count,
+                BattleTimeLimit = creation.battle_time_limit,
                 CreatedAt = TimeUtils.Now,
-                Description = Creation.description,
-                Difficulty = Creation.difficulty,
-                DLCKeys = Creation.dlc_keys,
+                Description = creation.description,
+                Difficulty = creation.difficulty,
+                DLCKeys = creation.dlc_keys,
                 FirstPublished = TimeUtils.Now,
-                IsRemixable = Creation.is_remixable,
-                IsTeamPick = Creation.is_team_pick,
+                IsRemixable = creation.is_remixable,
+                IsTeamPick = creation.is_team_pick,
                 LastPublished = TimeUtils.Now,
-                LevelMode = Creation.level_mode,
-                LongestDrift = Creation.longest_drift,
-                LongestHangTime = Creation.longest_hang_time,
-                MaxHumans = Creation.max_humans,
-                Name = Creation.name,
-                NumLaps = Creation.num_laps,
-                NumRacers = Creation.num_racers,
-                Platform = Creation.platform,
+                LevelMode = creation.level_mode,
+                LongestDrift = creation.longest_drift,
+                LongestHangTime = creation.longest_hang_time,
+                MaxHumans = creation.max_humans,
+                Name = creation.name,
+                NumLaps = creation.num_laps,
+                NumRacers = creation.num_racers,
+                Platform = creation.platform,
                 PlayerId = user.UserId,
-                RaceType = Creation.race_type,
-                RequiresDLC = Creation.requires_dlc,
-                ScoreboardMode = Creation.scoreboard_mode,
-                Speed = Creation.speed,
-                Tags = Creation.tags,
-                TrackTheme = Creation.track_theme,
-                Type = Creation.player_creation_type,
+                Username = user.Username,
+                RaceType = creation.race_type,
+                RequiresDLC = creation.requires_dlc,
+                ScoreboardMode = creation.scoreboard_mode,
+                Speed = creation.speed,
+                Tags = creation.tags,
+                TrackTheme = creation.track_theme,
+                Type = creation.player_creation_type,
                 UpdatedAt = TimeUtils.Now,
-                UserTags = Creation.user_tags,
-                WeaponSet = Creation.weapon_set,
-                TrackId = Creation.track_id,
+                UserTags = creation.user_tags,
+                WeaponSet = creation.weapon_set,
+                TrackId = creation.track_id,
                 Version = 1,
                 //MNR
                 IsMNR = session.IsMNR,
-                ParentCreationId = database.PlayerCreations.Any(match => match.PlayerCreationId == Creation.parent_creation_id) || Creation.parent_creation_id < 10000 ? Creation.parent_creation_id : 0,
-                ParentPlayerId = database.Users.Any(match => match.UserId == Creation.parent_player_id) ? Creation.parent_player_id : 0,
-                OriginalPlayerId = database.Users.Any(match => match.UserId == Creation.original_player_id) ? Creation.original_player_id : 0,
-                BestLapTime = Creation.best_lap_time
+                ParentCreationId = database.PlayerCreations.Any(match => match.PlayerCreationId == creation.parent_creation_id) || creation.parent_creation_id < 10000 ? creation.parent_creation_id : 0,
+                ParentPlayerId = database.Users.Any(match => match.UserId == creation.parent_player_id) ? creation.parent_player_id : 0,
+                OriginalPlayerId = database.Users.Any(match => match.UserId == creation.original_player_id) ? creation.original_player_id : 0,
+                BestLapTime = creation.best_lap_time
             };
             database.PlayerCreations.Add(playerCreation);
             database.SaveChanges();
@@ -246,7 +277,7 @@ namespace GameServer.Implementation.Player_Creation
 
             var id = playerCreation.PlayerCreationId;
 
-            if (Creation.player_creation_type == PlayerCreationType.TRACK && !session.IsMNR)
+            if (creation.player_creation_type == PlayerCreationType.TRACK && !session.IsMNR)
             {
                 database.ActivityLog.Add(new ActivityEvent
                 {
@@ -266,14 +297,14 @@ namespace GameServer.Implementation.Player_Creation
             database.SaveChanges();
 
 
-            if (Creation.player_creation_type == PlayerCreationType.PHOTO)
+            if (creation.player_creation_type == PlayerCreationType.PHOTO)
                 storage.SavePlayerPhoto(id, data);
-            else if (Creation.player_creation_type == PlayerCreationType.PLANET)
+            else if (creation.player_creation_type == PlayerCreationType.PLANET)
                 storage.SavePlayerCreation(id, data);
             else
                 storage.SavePlayerCreation(id, data, preview);
 
-            if (Creation.player_creation_type == PlayerCreationType.PLANET)
+            if (creation.player_creation_type == PlayerCreationType.PLANET)
             {
                 var planetUpdateResp = new Response<List<Planet>>
                 {
@@ -322,6 +353,30 @@ namespace GameServer.Implementation.Player_Creation
             {
                 var Photo = database.PlayerCreations.FirstOrDefault(match => match.PlayerCreationId == item);
                 Photo.TrackId = 4912;
+            }
+
+            var hotlap = ContentUpdates.ReadHotlapData();
+            if (hotlap != null)
+            {
+                var wasQueued = hotlap.Queue?.RemoveAll(queuedId => queuedId == id) > 0;
+                if (wasQueued)
+                    ContentUpdates.WriteHotlapData(hotlap);
+
+                if (hotlap.TrackId == id)
+                    ContentUpdates.GetNewHotLap(database);
+            }
+
+            var rankedPool = ContentUpdates.ReadRankedPoolData();
+            if (rankedPool != null)
+            {
+                var wasInPool = rankedPool.GetList(false).RemoveAll(trackId => trackId == id) > 0;
+                wasInPool |= rankedPool.GetList(true).RemoveAll(trackId => trackId == id) > 0;
+
+                if (wasInPool)
+                {
+                    ContentUpdates.WriteRankedPoolData(rankedPool);
+                    ServerCommunication.NotifyRankedPoolReset();
+                }
             }
 
             database.PlayerCreationDownloads
@@ -376,6 +431,7 @@ namespace GameServer.Implementation.Player_Creation
         public static string GetPlayerCreation(Database database, IUGCStorage storage, SessionData session, int id, bool IsCounted, bool download = false)
         {
             var creation = database.PlayerCreations
+                .Where(creationData => creationData.PlayerCreationId == id)
                 .Select(creationData => new player_creation
                 {
                     id = creationData.PlayerCreationId,
@@ -387,7 +443,7 @@ namespace GameServer.Implementation.Player_Creation
                     battle_time_limit = creationData.BattleTimeLimit,
                     coolness = creationData.Coolness,
                     created_at = creationData.CreatedAt.ToString("yyyy-MM-ddThh:mm:sszzz"),
-                    description = creationData.Description,
+                    description = creationData.Description ?? "",
                     difficulty = creationData.Difficulty.ToString(),
                     dlc_keys = creationData.DLCKeys ?? "",
                     downloads = creationData.Downloads,
@@ -414,12 +470,12 @@ namespace GameServer.Implementation.Player_Creation
                     races_started_this_week = creationData.RacesStartedThisWeek,
                     races_won = creationData.RacesWon,
                     race_type = creationData.RaceType.ToString(),
-                    rank = (int)Sql.Window.RowNumber(f => f.OrderBy(creationData.Points)),
+                    rank = 0,
                     rating_down = creationData.RatingDown,
                     rating_up = creationData.RatingUp,
                     scoreboard_mode = creationData.ScoreboardMode,
                     speed = creationData.Speed.ToString(),
-                    tags = creationData.Tags,
+                    tags = creationData.Tags ?? "",
                     track_theme = creationData.TrackTheme,
                     unique_racer_count = creationData.UniqueRacers,
                     updated_at = creationData.UpdatedAt.ToString("yyyy-MM-ddThh:mm:sszzz"),
@@ -431,10 +487,10 @@ namespace GameServer.Implementation.Player_Creation
                     views_this_week = creationData.ViewsThisWeek,
                     votes = creationData.Votes,
                     weapon_set = creationData.WeaponSet,
-                    data_md5 = download ? storage.CalculateMD5(id, "data.bin") : null,
-                    data_size = download ? storage.CalculateSize(id, "data.bin").ToString() : null,
-                    preview_md5 = download ? storage.CalculateMD5(id, "preview_image.png") : null,
-                    preview_size = download ? storage.CalculateSize(id, "preview_image.png").ToString() : null,
+                    data_md5 = null,
+                    data_size = null,
+                    preview_md5 = null,
+                    preview_size = null,
                     //MNR
                     // TODO: Remove some DB queries here and use one to many links in EF model
                     points = creationData.Points,
@@ -444,15 +500,15 @@ namespace GameServer.Implementation.Player_Creation
                     points_yesterday = creationData.PointsYesterday,
                     rating = creationData.Rating.ToString("0.0", CultureInfo.InvariantCulture),
                     star_rating = creationData.StarRating,
-                    original_player_id = creationData.ParentPlayerId != 0 ? creationData.ParentPlayerId.ToString() : "",
-                    parent_creation_id = creationData.ParentCreationId != 0 ? creationData.ParentCreationId.ToString() : "",
-                    parent_player_id = creationData.ParentPlayerId != 0 ? creationData.ParentPlayerId.ToString() : "",
+                    original_player_id = null,
+                    parent_creation_id = null,
+                    parent_player_id = null,
                     best_lap_time = creationData.BestLapTime,
                     moderation_status = creationData.ModerationStatus.ToString(),
                     moderation_status_id = (int)creationData.ModerationStatus,
                 })
                 .ToLinqToDB()
-                .FirstOrDefault(match => match.id == id);
+                .FirstOrDefault();
             var user = session.User;
 
             if (creation == null)
@@ -465,20 +521,39 @@ namespace GameServer.Implementation.Player_Creation
                 return errorResp.Serialize();
             }
 
-            if (int.TryParse(creation.original_player_id, out int originalPlayerId))
-                creation.original_player_username = database.Users
-                    .Select(u => new { u.UserId, u.Username })
-                    .FirstOrDefault(match => match.UserId == originalPlayerId)?.Username ?? "";
-            
-            if (int.TryParse(creation.parent_player_id, out int parentPlayerId))
-                creation.parent_player_username = database.Users
-                    .Select(u => new { u.UserId, u.Username })
-                    .FirstOrDefault(match => match.UserId == parentPlayerId)?.Username ?? "";
-            
-            if (int.TryParse(creation.parent_creation_id, out int parentCreationId))
-                creation.parent_player_username = database.PlayerCreations
-                    .Select(c => new { c.PlayerCreationId, c.Name })
-                    .FirstOrDefault(match => match.PlayerCreationId == parentCreationId)?.Name ?? "";
+            if (download)
+            {
+                creation.data_md5 = storage.CalculateMD5(id, "data.bin");
+                creation.data_size = storage.CalculateSize(id, "data.bin").ToString();
+                creation.preview_md5 = storage.CalculateMD5(id, "preview_image.png");
+                creation.preview_size = storage.CalculateSize(id, "preview_image.png").ToString();
+            }
+
+            var lineage = database.PlayerCreations
+                .AsNoTracking()
+                .Where(c => c.PlayerCreationId == id)
+                .Select(c => new { c.OriginalPlayerId, c.ParentCreationId, c.ParentPlayerId, c.Type })
+                .First();
+
+            int originalPlayerId = lineage.OriginalPlayerId != 0 ? lineage.OriginalPlayerId : creation.player_id;
+            creation.original_player_id = originalPlayerId.ToString();
+            creation.original_player_username = database.Users
+                .Where(u => u.UserId == originalPlayerId)
+                .Select(u => u.Username)
+                .FirstOrDefault() ?? "";
+
+            creation.parent_player_id = lineage.ParentPlayerId != 0 ? lineage.ParentPlayerId.ToString() : "";
+            creation.parent_player_username = lineage.ParentPlayerId != 0
+                ? database.Users.Where(u => u.UserId == lineage.ParentPlayerId).Select(u => u.Username).FirstOrDefault() ?? ""
+                : "";
+
+            creation.parent_creation_id = lineage.ParentCreationId != 0 ? lineage.ParentCreationId.ToString() : "";
+            creation.parent_creation_name = lineage.ParentCreationId != 0
+                ? database.PlayerCreations.Where(c => c.PlayerCreationId == lineage.ParentCreationId).Select(c => c.Name).FirstOrDefault() ?? ""
+                : "";
+            // counting the rank instead of numbering each creation, trying to help speed up some slightly slower queries with stat lookup
+            creation.rank = database.PlayerCreations
+                .Count(c => c.Type == lineage.Type && c.Points > creation.points) + 1;
 
             if (user != null)
             {
@@ -518,21 +593,9 @@ namespace GameServer.Implementation.Player_Creation
 
                         if (session.IsMNR)
                         {
-                            var pointData = database.PlayerCreations
-                                .Select(c => new { c.PlayerCreationId, c.PlayerId, c.Platform, c.Type })
-                                .FirstOrDefault(match => match.PlayerCreationId == creation.id);
-                            if (pointData != null)
-                            {
-                                database.PlayerCreationPoints.Add(new PlayerCreationPoint
-                                {
-                                    PlayerCreationId = pointData.PlayerCreationId,
-                                    PlayerId = pointData.PlayerId,
-                                    Platform = pointData.Platform,
-                                    Type = pointData.Type,
-                                    CreatedAt = TimeUtils.Now,
-                                    Amount = 100
-                                });
-                            }
+                            var c = database.PlayerCreations
+                                .First(match => match.PlayerCreationId == creation.id);
+                            CreateExperience.Add(database, c, CreateExperience.PerDownload, user.UserId);
                         }
 
                         if (!session.IsMNR)
@@ -557,6 +620,24 @@ namespace GameServer.Implementation.Player_Creation
                 }
             }
 
+            // pioneer racer fix: when a new track is raced, pioneer racer is looking for it to report 0 races started, so this reports 0 only if the creation is starting its first race, otherwise everything behaves like normal
+            int racesStarted = creation.races_started;
+            if (!IsCounted && session?.User != null && racesStarted == 1 &&
+                creation.player_creation_type == PlayerCreationType.TRACK.ToString())
+            {
+                DateTime? firstRace = database.PlayerCreationRacesStarted
+                    .Where(race => race.PlayerCreationId == creation.id)
+                    .Min(race => (DateTime?) race.StartedAt);
+                bool wasInFirstRace = firstRace != null && database.OnlineRacesStarted.Any(race =>
+                    race.PlayerId == session.UserId &&
+                    race.StartedAt >= firstRace.Value.AddSeconds(-10) &&
+                    race.StartedAt <= firstRace.Value.AddSeconds(10)); // this is being generous in case of weird emulator quirks
+
+                if (wasInFirstRace)
+                    racesStarted = 0; // temporarily send this in the response to trigger the achivement, while not permanently altering anything in the db
+            }
+            
+            creation.races_started = racesStarted;
             var resp = new Response<List<player_creation>>
             {
                 status = new ResponseStatus { id = 0, message = "Successful completion" },
@@ -800,9 +881,7 @@ namespace GameServer.Implementation.Player_Creation
             }
 
             if (LuckyDip)
-                creationQuery = creationQuery.OrderBy(match => EF.Functions.Random());  // TODO: is session.RandomSeed required? Will this even add onto the above, needs ThenBy?
-
-            // TODO: sort_order
+                creationQuery = creationQuery.OrderBy(match => EF.Functions.Random());
 
             var total = creationQuery.Count();
 
@@ -930,6 +1009,7 @@ namespace GameServer.Implementation.Player_Creation
                 })
                 .Skip(pageStart)
                 .Take(per_page)
+                .ExpandProjectables()
                 .ToLinqToDB()
                 .ToList();
 
@@ -1032,6 +1112,7 @@ namespace GameServer.Implementation.Player_Creation
         public static string GetTrackProfile(Database database, User requestedBy, int id)
         {
             var track = database.PlayerCreations
+                .Where(creationData => creationData.PlayerCreationId == id)
                 .Select(creationData => new Track
                 {
                     id = creationData.PlayerCreationId,
@@ -1070,7 +1151,7 @@ namespace GameServer.Implementation.Player_Creation
                     races_started_this_week = creationData.RacesStartedThisWeek,
                     races_won = creationData.RacesWon,
                     race_type = creationData.RaceType.ToString(),
-                    rank = (int)Sql.Window.RowNumber(f => f.OrderBy(creationData.Points)),
+                    rank = 0,
                     rating_down = creationData.RatingDown,
                     rating_up = creationData.RatingUp,
                     scoreboard_mode = creationData.ScoreboardMode,
@@ -1091,7 +1172,7 @@ namespace GameServer.Implementation.Player_Creation
                     queued_by_me = (requestedBy == null) ? "false" : creationData.IsBookmarkedByMe(requestedBy.UserId).ToString().ToLower(),
                     reviewed_by_me = (requestedBy == null) ? "false" : creationData.IsReviewedByMe(requestedBy.UserId).ToString().ToLower(),
                 })
-                .FirstOrDefault(match => match.id == id);
+                .FirstOrDefault();
             var photos = database.PlayerCreations
                 .Where(match => match.TrackId == id && match.Type == PlayerCreationType.PHOTO)
                 .OrderByDescending(match => match.CreatedAt)
@@ -1110,6 +1191,7 @@ namespace GameServer.Implementation.Player_Creation
                     score = score.Points,
                     finish_time = score.FinishTime
                 })
+                .ExpandProjectables()
                 .ToLinqToDB();
             var comments = database.PlayerCreationComments
                 .Where(match => match.PlayerCreationId == id)
@@ -1157,6 +1239,12 @@ namespace GameServer.Implementation.Player_Creation
                 };
                 return errorResp.Serialize();
             }
+
+            var own = database.PlayerCreations
+                .Where(c => c.PlayerCreationId == id)
+                .Select(c => new { c.Type, c.Points })
+                .First();
+            track.rank = database.PlayerCreations.Count(c => c.Type == own.Type && c.Points > own.Points) + 1;
 
             if (track.scoreboard_mode == 1)
                 scores = scores.OrderBy(score => score.finish_time);
@@ -1360,6 +1448,7 @@ namespace GameServer.Implementation.Player_Creation
                     votes = track.Votes,
                     weapon_set = track.WeaponSet
                 })
+                .ExpandProjectables()
                 .ToLinqToDB()
                 .ToList();
 

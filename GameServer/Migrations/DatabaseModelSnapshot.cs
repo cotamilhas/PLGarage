@@ -379,6 +379,12 @@ namespace GameServer.Migrations
                     b.Property<bool>("ManageModerators")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<bool>("ManageRankedPool")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("ManageServerConfig")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<bool>("ManageSystemEvents")
                         .HasColumnType("tinyint(1)");
 
@@ -389,6 +395,9 @@ namespace GameServer.Migrations
                         .HasColumnType("tinyint(1)");
 
                     b.Property<bool>("ManageWhitelist")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("ManageXPModifier")
                         .HasColumnType("tinyint(1)");
 
                     b.Property<string>("Password")
@@ -517,6 +526,53 @@ namespace GameServer.Migrations
                     b.HasIndex("PlayerId");
 
                     b.ToTable("POIVisits");
+                });
+
+            modelBuilder.Entity("GameServer.Models.PlayerData.PlayerAchievement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("HasRead")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("IsMNR")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("Platform")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PlayerCreationId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Relevant")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("TypeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("Value")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerCreationId");
+
+                    b.HasIndex("PlayerId", "CreatedAt");
+
+                    b.ToTable("PlayerAchievements");
                 });
 
             modelBuilder.Entity("GameServer.Models.PlayerData.PlayerCommentData", b =>
@@ -1529,10 +1585,7 @@ namespace GameServer.Migrations
                         .HasColumnType("tinyint(1)");
 
                     b.Property<DateTime>("LastPing")
-                        .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("datetime(6)");
-
-                    MySqlPropertyBuilderExtensions.UseMySqlComputedColumn(b.Property<DateTime>("LastPing"));
 
                     b.Property<int>("Platform")
                         .HasColumnType("int");
@@ -1779,32 +1832,32 @@ namespace GameServer.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(2);
 
-                    b.Property<int>("PointsLastWeekPS3")
-                        .HasColumnType("int");
+                    b.Property<float>("PointsLastWeekPS3")
+                        .HasColumnType("float");
 
-                    b.Property<int>("PointsLastWeekPSP")
-                        .HasColumnType("int");
+                    b.Property<float>("PointsLastWeekPSP")
+                        .HasColumnType("float");
 
-                    b.Property<int>("PointsLastWeekPSV")
-                        .HasColumnType("int");
+                    b.Property<float>("PointsLastWeekPSV")
+                        .HasColumnType("float");
 
-                    b.Property<int>("PointsPS3")
-                        .HasColumnType("int");
+                    b.Property<float>("PointsPS3")
+                        .HasColumnType("float");
 
-                    b.Property<int>("PointsPSP")
-                        .HasColumnType("int");
+                    b.Property<float>("PointsPSP")
+                        .HasColumnType("float");
 
-                    b.Property<int>("PointsPSV")
-                        .HasColumnType("int");
+                    b.Property<float>("PointsPSV")
+                        .HasColumnType("float");
 
-                    b.Property<int>("PointsThisWeekPS3")
-                        .HasColumnType("int");
+                    b.Property<float>("PointsThisWeekPS3")
+                        .HasColumnType("float");
 
-                    b.Property<int>("PointsThisWeekPSP")
-                        .HasColumnType("int");
+                    b.Property<float>("PointsThisWeekPSP")
+                        .HasColumnType("float");
 
-                    b.Property<int>("PointsThisWeekPSV")
-                        .HasColumnType("int");
+                    b.Property<float>("PointsThisWeekPSV")
+                        .HasColumnType("float");
 
                     b.Property<bool>("PolicyAccepted")
                         .HasColumnType("tinyint(1)");
@@ -1844,13 +1897,16 @@ namespace GameServer.Migrations
                     b.Property<int>("TotalKartsPSV")
                         .HasColumnType("int");
 
-                    b.Property<int>("TotalTracksPS3")
+                    b.Property<int>("TotalMNRTracksPS3")
                         .HasColumnType("int");
 
-                    b.Property<int>("TotalTracksPSP")
+                    b.Property<int>("TotalMNRTracksPSP")
                         .HasColumnType("int");
 
-                    b.Property<int>("TotalTracksPSV")
+                    b.Property<int>("TotalMNRTracksPSV")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TotalTracks")
                         .HasColumnType("int");
 
                     b.Property<float>("TotalXPLastWeekPS3")
@@ -2098,6 +2154,17 @@ namespace GameServer.Migrations
                 {
                     b.HasOne("GameServer.Models.PlayerData.User", "Player")
                         .WithMany("POIVisits")
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("GameServer.Models.PlayerData.PlayerAchievement", b =>
+                {
+                    b.HasOne("GameServer.Models.PlayerData.User", "Player")
+                        .WithMany()
                         .HasForeignKey("PlayerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
