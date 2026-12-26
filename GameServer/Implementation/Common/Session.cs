@@ -102,6 +102,21 @@ namespace GameServer.Implementation.Common
                 };
                 return errorResp.Serialize();
             }
+
+	    if (IsSpoofedID(console_id, IsRPCN))
+	    {
+    		Log.Warning("{User} logged in with a spoofed ID (console_id {ConsoleId})", NPTicket.Username, console_id);
+
+    	        if (ServerConfig.Instance.BlockSpoofedIDs)
+    	    	{
+        	    var errorResp = new Response<EmptyResponse>
+            	    {
+            	        status = new ResponseStatus { id = -130, message = "The player doesn't exist" },
+            	   	response = new EmptyResponse { }
+        	    };
+            	return errorResp.Serialize();
+    	    	}
+	    }
             
             User user;
 
@@ -253,6 +268,18 @@ namespace GameServer.Implementation.Common
             };
             return resp.Serialize();
         }
+
+	static bool IsSpoofedID(string consoleId, bool IsRpcn)
+	{
+    	    if (!IsRpcn || string.IsNullOrEmpty(consoleId))
+                return false;
+
+    	    var parts = consoleId.Split(':');
+    	        return parts.Length == 6
+                && int.TryParse(parts[0], out int a) && a == 0x00
+                && int.TryParse(parts[1], out int b) && b == 0x1F
+                && int.TryParse(parts[2], out int c) && c == 0xA7;
+	}
 
         public static string SetPresence(Database database, string presenceString, SessionInfo sessionInfo)
         {
@@ -413,7 +440,31 @@ namespace GameServer.Implementation.Common
             
             return bannedIPs;
         }
-        
+
+        public static void WriteProxyIPs(List<IPAddress> proxyIPs)
+        {
+            List<string> ipStrings = proxyIPs.Select(ip => ip.ToString()).ToList();
+            File.WriteAllText("./proxyIPs.json", JsonConvert.SerializeObject(ipStrings));
+        }
+
+        public static List<IPAddress> LoadProxyIPs()
+        {
+            List<IPAddress> proxyIPs;
+            if (!File.Exists("./proxyIPs.json"))
+            {
+                proxyIPs = [];
+                WriteProxyIPs([]);
+                return proxyIPs;
+            }
+            var ipStrings = JsonConvert.DeserializeObject<List<string>>(File.ReadAllText("./proxyIPs.json"));
+            proxyIPs = ipStrings.Select(ip => IPAddress.TryParse(ip, out var parsedIp) ? parsedIp : null).ToList();
+
+            foreach (var ip in proxyIPs.Where(match => match is { AddressFamily: AddressFamily.InterNetwork }).ToList())  //🩼
+                proxyIPs.Add(IPAddress.Parse($"::ffff:{ip}"));
+
+            return proxyIPs;
+        }
+
         public static void WriteBannedConsoleIds(List<string> whitelist)
         {
             File.WriteAllText("./bannedConsoleIds.json", JsonConvert.SerializeObject(whitelist));

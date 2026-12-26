@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using GameServer.Implementation.Common;
+using GameServer.Implementation.Player_Creation;
 using GameServer.Models;
 using GameServer.Models.GameBrowser;
 using GameServer.Models.PlayerData;
@@ -154,6 +155,14 @@ namespace GameServer.Controllers.Common
                         && match.Longitude <= game_player_stats.longitude + marginOfError))
                             dbscore.LocationTag = game_player_stats.location_tag;
             }
+            else if (game.game_type == GameType.ONLINE_HOT_SEAT_RACE)
+            {
+                score = database.Scores.FirstOrDefault(match => match.PlayerId == game.host_player_id
+                    && match.SubKeyId == game_player_stats.track_idx
+                    && match.SubGroupId == (int)game.game_type - 10
+                    && match.Platform == session.Platform && match.IsMNR == session.IsMNR
+                    && match.CreatedAt >= TimeUtils.DayStart);
+            }
             else
             {
                 score = database.Scores.FirstOrDefault(match => match.PlayerId == game.host_player_id
@@ -171,10 +180,17 @@ namespace GameServer.Controllers.Common
                     Version = Track.Version
                 });
             }
-            database.PlayerCreationRacesStarted.Add(new PlayerCreationRaceStarted { PlayerCreationId = game.track_idx, StartedAt = TimeUtils.Now });
-            Track.RacesFinished++;
-            if (game_player_stats.is_winner == 1)
-                Track.RacesWon++;
+            
+            if (game.game_type == GameType.ONLINE_HOT_SEAT_RACE && score == null)
+            {
+                database.PlayerCreationRacesStarted.Add(new PlayerCreationRaceStarted { PlayerCreationId = game.track_idx, StartedAt = TimeUtils.Now });
+                Track.RacesFinished++;
+                if (game_player_stats.is_winner == 1)
+                    Track.RacesWon++;
+
+                if (Track.Type == PlayerCreationType.TRACK)
+                    CreateExperience.Add(database, Track);
+            }
 
             if (session.IsMNR)
             {
@@ -183,40 +199,30 @@ namespace GameServer.Controllers.Common
                 
                 if (character != null)
                 {
-                    database.PlayerCreationRacesStarted.Add(new PlayerCreationRaceStarted { PlayerCreationId = character.PlayerCreationId });
-                    character.RacesFinished++;
-                    if (game_player_stats.is_winner == 1)
-                        character.RacesWon++;
-
                     if (game_player_stats.longest_drift > character.LongestDrift)
                         character.LongestDrift = game_player_stats.longest_drift;
                     if (game_player_stats.longest_hang_time > character.LongestHangTime)
                         character.LongestHangTime = game_player_stats.longest_hang_time;
-                    if (game_player_stats.best_lap_time > character.BestLapTime)
-                        character.BestLapTime = game_player_stats.longest_hang_time;
+                    if (game_player_stats.best_lap_time > 0 && (character.BestLapTime <= 0 || game_player_stats.best_lap_time < character.BestLapTime))
+                        character.BestLapTime = game_player_stats.best_lap_time;
                 }
 
                 if (kart != null)
                 {
-                    database.PlayerCreationRacesStarted.Add(new PlayerCreationRaceStarted { PlayerCreationId = kart.PlayerCreationId });
-                    kart.RacesFinished++;
-                    if (game_player_stats.is_winner == 1)
-                        kart.RacesWon++;
-
                     if (game_player_stats.longest_drift > kart.LongestDrift)
                         kart.LongestDrift = game_player_stats.longest_drift;
                     if (game_player_stats.longest_hang_time > kart.LongestHangTime)
                         kart.LongestHangTime = game_player_stats.longest_hang_time;
-                    if (game_player_stats.best_lap_time > kart.BestLapTime)
-                        kart.BestLapTime = game_player_stats.longest_hang_time;
+                    if (game_player_stats.best_lap_time > 0 && (kart.BestLapTime <= 0 || game_player_stats.best_lap_time < kart.BestLapTime))
+                        kart.BestLapTime = game_player_stats.best_lap_time;
                 }
 
                 if (game_player_stats.longest_drift > Track.LongestDrift)
                     Track.LongestDrift = game_player_stats.longest_drift;
                 if (game_player_stats.longest_hang_time > Track.LongestHangTime)
                     Track.LongestHangTime = game_player_stats.longest_hang_time;
-                if (game_player_stats.best_lap_time > Track.BestLapTime)
-                    Track.BestLapTime = game_player_stats.longest_hang_time;
+                if (game_player_stats.best_lap_time > 0 && (Track.BestLapTime <= 0 || game_player_stats.best_lap_time < Track.BestLapTime))
+                    Track.BestLapTime = game_player_stats.best_lap_time;
             }
 
             if (!session.IsMNR)
@@ -331,6 +337,7 @@ namespace GameServer.Controllers.Common
                     FinishTime = game_player_stats.finish_time,
                     Platform = session.Platform,
                     PlayerId = game.host_player_id,
+                    Username = user.Username,
                     PlaygroupSize = game_player_stats.playgroup_size,
                     Points = game_player_stats.score,
                     SubGroupId = session.IsMNR ? (int)game.game_type - 10 : (int)game.game_type,
@@ -412,7 +419,7 @@ namespace GameServer.Controllers.Common
         public IActionResult CreateGame(Game game)
         {
             var user = Session.GetUser(database, User);
-            var HostIP = HttpContext.Connection.RemoteIpAddress?.ToString();
+            var HostIP = HttpUtils.GetClientIP(HttpContext).ToString();
             return Content(Games.CreateGame(database, user, game, HostIP), "application/xml;charset=utf-8");
         }
 
