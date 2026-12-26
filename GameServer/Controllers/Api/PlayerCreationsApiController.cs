@@ -700,7 +700,7 @@ namespace GameServer.Controllers.Api
 
             var total = query.Count();
             List<int> topTrackIds = null;
-            if (playerCreationType == PlayerCreationType.TRACK)
+            if (playerCreationType == PlayerCreationType.TRACK && platform == Platform.PS3)
             {
                 var today = TimeUtils.DayStart;
                 var yesterday = TimeUtils.YesterdayStart;
