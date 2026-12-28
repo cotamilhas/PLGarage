@@ -249,10 +249,9 @@ namespace GameServer.Controllers.Api
                     CreationXp = u.PlayerCreationPoints
                         .Where(p => p.Platform == platform)
                         .Sum(p => (int?)p.Amount) ?? 0,
-                    PointsCount = u.PlayerPoints.Count(p => p.Platform == platform),
-                    PointsAverage = u.PlayerPoints
+                    SkillRating = u.PlayerPoints
                         .Where(p => p.Platform == platform)
-                        .Average(p => (float?)p.Amount) ?? 0
+                        .Sum(p => (int?)p.Amount) ?? 0
                 })
                 .Select(u => new
                 {
@@ -267,15 +266,7 @@ namespace GameServer.Controllers.Api
                     u.ModMiles,
                     u.RaceXp,
                     u.CreationXp,
-                    u.PointsCount,
-                    u.PointsAverage,
-                    SkillRating = u.PointsCount < 10
-                        ? 1500
-                        : u.PointsAverage < 0
-                            ? 0
-                            : u.PointsAverage > 3000
-                                ? 3000
-                                : (int)u.PointsAverage
+                    u.SkillRating
                 });
 
             var sort = sortBy ?? "totalxp";

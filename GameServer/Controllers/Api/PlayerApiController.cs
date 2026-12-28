@@ -70,7 +70,8 @@ namespace GameServer.Controllers.Api
                     totalXpPSP = x.TotalXP(Platform.PSP),
                     creationXpPSP = x.CreatorPoints(Platform.PSP),
                     raceXpPSP = x.ExperiencePoints(Platform.PSP),
-                    skillRating = x.Points(Platform.PS3),
+                    skillRatingPS3 = x.Points(Platform.PS3),
+                    skillRatingPSP = x.Points(Platform.PSP),
                     x.WinStreak,
                     x.LongestWinStreak,
                     x.LongestDrift,
@@ -143,7 +144,11 @@ namespace GameServer.Controllers.Api
                     ["PSV"] = new { Id = player.skillLevelIdPSV, Name = player.skillLevelNamePSV, xp = player.totalXpPSV, creationPoints = player.creationXpPSV, raceXp = player.raceXpPSV },
                     ["PSP"] = new { Id = player.skillLevelIdPSP, Name = player.skillLevelNamePSP, xp = player.totalXpPSP, creationPoints = player.creationXpPSP, raceXp = player.raceXpPSP }
                 },
-                player.skillRating,
+                skillRating = new Dictionary<string, object>
+                {
+                    ["PS3"] = player.skillRatingPS3,
+                    ["PSP"] = player.skillRatingPSP
+                },
                 player.WinStreak,
                 player.LongestWinStreak,
                 player.LongestDrift,
