@@ -142,6 +142,7 @@ namespace GameServer.Controllers.Api
             PlayerCreationType? type = null,
             Platform? platform = null,
             bool? isRemixable = null,
+            bool? autoReset = null,
             bool? isMnr = null,
             int page = 1, int perPage = 10, SortOrder? sortOrder = null)
         {
@@ -167,6 +168,8 @@ namespace GameServer.Controllers.Api
             if (platform.HasValue) q = q.Where(x => x.Platform == platform.Value);
             if (isMnr.HasValue) q = q.Where(x => x.IsMNR == isMnr.Value);
             if (isRemixable.HasValue) q = q.Where(x => x.IsRemixable == isRemixable.Value);
+            if (autoReset.HasValue)
+                q = q.Where(x => x.Type == PlayerCreationType.TRACK && x.AutoReset == autoReset.Value);
 
             var total = q.Count();
 
