@@ -219,6 +219,7 @@ namespace GameServer.Controllers.Api
         [HttpGet("/api/leaderboards/players")]
         public IActionResult PlayerLeaderboard(
             [FromQuery] string sortBy = "totalXp",
+            [FromQuery] Platform platform = Platform.PS3,
             [FromQuery] int page = 1,
             [FromQuery] int perPage = 10)
         {
@@ -242,10 +243,16 @@ namespace GameServer.Controllers.Api
                     Airtime = u.LongestHangTime,
                     Drift = u.LongestDrift,
                     u.ModMiles,
-                    RaceXp = u.PlayerExperiencePoints.Sum(p => (int?)p.Amount) ?? 0,
-                    CreationXp = u.PlayerCreationPoints.Sum(p => (int?)p.Amount) ?? 0,
-                    PointsCount = u.PlayerPoints.Count(),
-                    PointsAverage = u.PlayerPoints.Average(p => (float?)p.Amount) ?? 0
+                    RaceXp = u.PlayerExperiencePoints
+                        .Where(p => p.Platform == platform)
+                        .Sum(p => (int?)p.Amount) ?? 0,
+                    CreationXp = u.PlayerCreationPoints
+                        .Where(p => p.Platform == platform)
+                        .Sum(p => (int?)p.Amount) ?? 0,
+                    PointsCount = u.PlayerPoints.Count(p => p.Platform == platform),
+                    PointsAverage = u.PlayerPoints
+                        .Where(p => p.Platform == platform)
+                        .Average(p => (float?)p.Amount) ?? 0
                 })
                 .Select(u => new
                 {
@@ -275,6 +282,8 @@ namespace GameServer.Controllers.Api
 
             var orderedQuery = sort switch
             {
+                "racexp" => projected.OrderByDescending(u => u.RaceXp),
+                "createxp" => projected.OrderByDescending(u => u.CreationXp),
                 "onlineraces" => projected.OrderByDescending(u => u.Races),
                 "onlinewins" => projected.OrderByDescending(u => u.Wins),
                 "longestwinstreak" => projected.OrderByDescending(u => u.LongestWinStreak),
@@ -314,6 +323,7 @@ namespace GameServer.Controllers.Api
             var total = filtered.Count();
             return Ok(new
             {
+                platform = platform.ToString(),
                 sortBy = sort,
                 total,
                 results
